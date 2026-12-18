@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08090d">
+  <meta name="description" content="DIRECTLY — discover what matters, one video at a time.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon-192.png">
+  <title>DIRECTLY</title>
+  <style>
+    :root { color-scheme: dark; --bg:#08090d; --white:#fff; --muted:#b8bac4; --accent:#b8ff5c; }
+    * { box-sizing:border-box; }
+    html, body { margin:0; width:100%; height:100%; overflow:hidden; background:var(--bg); color:var(--white); font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+    body { overscroll-behavior:none; }
+    #app { height:100%; height:100dvh; width:100%; position:relative; background:#08090d; }
+    #feed { height:100%; width:100%; overflow-y:auto; scroll-snap-type:y mandatory; scrollbar-width:none; }
+    #feed::-webkit-scrollbar { display:none; }
+    .slide { width:100%; height:100%; height:100dvh; position:relative; scroll-snap-align:start; scroll-snap-stop:always; overflow:hidden; background:#171923; }
+    .slide video { width:100%; height:100%; object-fit:cover; display:block; background:#171923; }
+    .shade { position:absolute; inset:0; pointer-events:none; background:linear-gradient(180deg,rgba(0,0,0,.42),transparent 22%,transparent 53%,rgba(0,0,0,.72)); }
+    .topbar { position:absolute; z-index:5; top:0; left:0; right:0; padding:calc(env(safe-area-inset-top) + 12px) 17px 12px; display:flex; align-items:center; justify-content:space-between; pointer-events:none; }
+    .brand { font-size:19px; font-weight:900; letter-spacing:2.4px; }
+    .brand span { color:var(--accent); }
+    .feed-label { color:#e7e7ec; font-size:12px; font-weight:650; background:rgba(0,0,0,.32); border:1px solid rgba(255,255,255,.18); padding:7px 11px; border-radius:20px; }
+    .content { position:absolute; z-index:3; left:18px; right:82px; bottom:calc(env(safe-area-inset-bottom) + 28px); text-shadow:0 1px 10px rgba(0,0,0,.5); pointer-events:none; }
+    .eyebrow { font-size:11px; letter-spacing:1.5px; text-transform:uppercase; color:var(--accent); font-weight:800; margin-bottom:9px; }
+    .headline { font-size:clamp(25px,7vw,34px); line-height:1.08; font-weight:850; margin:0 0 10px; }
+    .description { color:#f1f1f4; font-size:14px; line-height:1.4; margin:0 0 14px; max-width:440px; }
+    .creator { color:#fff; font-size:12px; font-weight:700; }
+    .actions { position:absolute; z-index:4; right:13px; bottom:calc(env(safe-area-inset-bottom) + 34px); display:flex; flex-direction:column; gap:19px; align-items:center; }
+    .action { border:0; background:transparent; color:#fff; padding:0; display:flex; flex-direction:column; align-items:center; gap:5px; font:inherit; cursor:pointer; text-shadow:0 1px 8px #000; }
+    .action .circle { width:43px; height:43px; border-radius:50%; display:grid; place-items:center; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.32); font-size:21px; backdrop-filter:blur(8px); }
+    .action small { font-size:10px; font-weight:700; }
+    .action.active .circle { color:var(--accent); border-color:var(--accent); }
+    .hint { position:absolute; z-index:6; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 7px); font-size:10px; color:rgba(255,255,255,.72); white-space:nowrap; pointer-events:none; }
+    .play-indicator { position:absolute; z-index:2; top:50%; left:50%; transform:translate(-50%,-50%); width:64px; height:64px; border-radius:50%; background:rgba(0,0,0,.4); display:none; place-items:center; font-size:26px; pointer-events:none; }
+    .slide.paused .play-indicator { display:grid; }
+    .toast { position:absolute; z-index:10; top:calc(env(safe-area-inset-top) + 65px); left:50%; transform:translateX(-50%); background:rgba(20,22,29,.92); color:#fff; border:1px solid rgba(255,255,255,.15); padding:10px 14px; border-radius:22px; font-size:12px; opacity:0; transition:opacity .2s; pointer-events:none; white-space:nowrap; }
+    .toast.show { opacity:1; }
+    .sound { position:absolute; z-index:5; right:16px; top:calc(env(safe-area-inset-top) + 62px); border:1px solid rgba(255,255,255,.25); background:rgba(0,0,0,.35); color:white; border-radius:20px; padding:8px 11px; font-size:11px; font-weight:700; }
+    .loading { position:absolute; inset:0; display:grid; place-items:center; color:#c9cad1; font-size:13px; z-index:1; pointer-events:none; }
+    @media (min-width:700px) {
+      #app { max-width:430px; margin:0 auto; box-shadow:0 0 70px rgba(0,0,0,.7); }
+      body { background:#11131a; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="topbar"><div class="brand">DIRECT<span>LY</span></div><div class="feed-label">FOR YOU</div></div>
+  <button class="sound" id="soundBtn" aria-label="Turn sound on">🔇 Sound off</button>
+  <div class="toast" id="toast"></div>
+  <main id="feed" aria-label="Video feed"></main>
+</div>
+<script>
+const videos = [
+  {
+    id:"flower", src:"https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+    tag:"A SMALL DISCOVERY", title:"There is always something worth noticing.",
+    desc:"A simple sample video for testing DIRECTLY's full-screen viewing experience.",
+    creator:"DIRECTLY • Demo video"
+  },
+  {
+    id:"joyrides", src:"https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
+    tag:"EXPERIENCE", title:"A different way to spend a few minutes.",
+    desc:"This is sample footage. Later, the feed can include local creators, businesses and useful discoveries.",
+    creator:"DIRECTLY • Demo video"
+  },
+  {
+    id:"blazes", src:"https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
+    tag:"DISCOVER", title:"Your next discovery could be anywhere.",
+    desc:"DIRECTLY will eventually learn which topics are useful and interesting to each viewer.",
+    creator:"DIRECTLY • Demo video"
+  },
+  {
+    id:"bunny", src:"https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
+    tag:"TEST THE FEED", title:"Watch. React. Shape what comes next.",
+    desc:"Like or save a video, then keep watching. The prototype records simple signals on this device.",
+    creator:"DIRECTLY • Demo video"
+  }
+];
+
+const feed = document.getElementById("feed");
+const toastEl = document.getElementById("toast");
+let soundOn = false, toastTimer;
+const activity = JSON.parse(localStorage.getItem("directly_activity") || "{}");
+
+function toast(message) {
+  toastEl.textContent = message; toastEl.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>toastEl.classList.remove("show"),1700);
+}
+function saveActivity() { localStorage.setItem("directly_activity", JSON.stringify(activity)); }
+
+videos.forEach((item, index) => {
+  const slide = document.createElement("section");
+  slide.className = "slide"; slide.dataset.id = item.id;
+  slide.innerHTML = `
+    <div class="loading">Loading video…</div>
+    <video src="${item.src}" playsinline muted loop preload="${index===0?'auto':'metadata'}"></video>
+    <div class="shade"></div><div class="play-indicator">▶</div>
+    <div class="content">
+      <div class="eyebrow">${item.tag}</div>
+      <h1 class="headline">${item.title}</h1>
+      <p class="description">${item.desc}</p>
+      <div class="creator">${item.creator}</div>
+    </div>
+    <div class="actions">
+      <button class="action like" aria-label="Like"><span class="circle">♡</span><small>Like</small></button>
+      <button class="action save" aria-label="Save"><span class="circle">▣</span><small>Save</small></button>
+      <button class="action share" aria-label="Share"><span class="circle">↗</span><small>Share</small></button>
+    </div>`;
+  const video = slide.querySelector("video");
+  const loading = slide.querySelector(".loading");
+  video.addEventListener("playing",()=>loading.style.display="none");
+  video.addEventListener("error",()=>{loading.textContent="Video unavailable — swipe for the next one.";});
+  video.addEventListener("click",()=>{
+    if(video.paused){ video.play().catch(()=>{}); slide.classList.remove("paused"); }
+    else { video.pause(); slide.classList.add("paused"); }
+  });
+  slide.querySelector(".like").addEventListener("click",e=>{
+    e.stopPropagation(); const btn=e.currentTarget; btn.classList.toggle("active");
+    const liked=btn.classList.contains("active"); btn.querySelector("small").textContent=liked?"Liked":"Like";
+    activity[item.id] ||= {}; activity[item.id].likes=liked?1:0; saveActivity();
+    toast(liked?"Added to your likes":"Like removed");
+  });
+  slide.querySelector(".save").addEventListener("click",e=>{
+    e.stopPropagation(); const btn=e.currentTarget; btn.classList.toggle("active");
+    const saved=btn.classList.contains("active"); btn.querySelector("small").textContent=saved?"Saved":"Save";
+    activity[item.id] ||= {}; activity[item.id].saves=saved?1:0; saveActivity();
+    toast(saved?"Saved on this device":"Removed from saved");
+  });
+  slide.querySelector(".share").addEventListener("click",async e=>{
+    e.stopPropagation();
+    try { if(navigator.share) await navigator.share({title:"DIRECTLY",text:item.title,url:location.href}); else {await navigator.clipboard.writeText(location.href);toast("Link copied");} }
+    catch(err) { if(err.name!=="AbortError") toast("Sharing is not available here"); }
+  });
+  feed.appendChild(slide);
+});
+
+const slides=[...document.querySelectorAll(".slide")];
+const observer = new IntersectionObserver(entries=>{
+  entries.forEach(entry=>{
+    const video=entry.target.querySelector("video");
+    if(entry.isIntersecting && entry.intersectionRatio>=0.65) {
+      slides.forEach(s=>{if(s!==entry.target){s.querySelector("video").pause();s.classList.remove("paused");}});
+      video.muted=!soundOn; video.play().catch(()=>{});
+      const id=entry.target.dataset.id; activity[id] ||= {};
+      activity[id].views=(activity[id].views||0)+1; saveActivity();
+    } else { video.pause(); }
+  });
+},{root:feed,threshold:[0,0.65,1]});
+slides.forEach(s=>observer.observe(s));
+
+const soundBtn=document.getElementById("soundBtn");
+soundBtn.addEventListener("click",()=>{
+  soundOn=!soundOn; soundBtn.textContent=soundOn?"🔊 Sound on":"🔇 Sound off";
+  const active=slides.find(s=>{const r=s.getBoundingClientRect();return r.top>=-20&&r.top<window.innerHeight*.5;});
+  if(active){const v=active.querySelector("video");v.muted=!soundOn;if(!v.paused)v.play().catch(()=>{});}
+  toast(soundOn?"Sound enabled":"Sound muted");
+});
+
+// Restore local like/save states.
+slides.forEach(s=>{
+  const a=activity[s.dataset.id]||{};
+  if(a.likes){s.querySelector(".like").classList.add("active");s.querySelector(".like small").textContent="Liked";}
+  if(a.saves){s.querySelector(".save").classList.add("active");s.querySelector(".save small").textContent="Saved";}
+});
+
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
+}
+</script>
+</body>
+</html>
